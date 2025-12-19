@@ -1,38 +1,42 @@
 # xerrors
 
-Go 向けの本番環境対応エラーハンドリングパッケージ。標準ライブラリとの完全な互換性を維持しながら、オブザーバビリティを強化します。
+[![Go Reference](https://pkg.go.dev/badge/github.com/taro33333/xerrors.svg)](https://pkg.go.dev/github.com/taro33333/xerrors)
 
-## なぜ標準の `errors` ではなく xerrors を使うのか？
+A production-ready error handling package for Go that provides enhanced observability while maintaining full compatibility with the standard library.
 
-標準の `errors` パッケージは意図的にミニマルに設計されています。このシンプルさは多くのユースケースで強みとなりますが、本番システムでは以下のような機能が必要になることがあります：
+[日本語ドキュメント](./README_ja.md)
 
-| 機能 | 標準 `errors` | xerrors |
-|------|--------------|---------|
-| `errors.Is/As/Unwrap` 互換性 | ✅ | ✅ |
-| スタックトレース | ❌ | ✅ (重複排除あり) |
-| 構造化エラーコード | ❌ | ✅ (HTTP/gRPC マッピング対応) |
-| コンテキストメタデータ | ❌ | ✅ (`WithValue`) |
-| ユーザー向け/開発者向けメッセージの分離 | ❌ | ✅ |
-| `slog` 連携 | ❌ | ✅ (ネイティブサポート) |
-| ホットパスでのリフレクション回避 | N/A | ✅ |
+## Why xerrors instead of standard `errors`?
 
-### 設計上の重要な決定
+The standard `errors` package is intentionally minimal. While this simplicity is a strength for many use cases, production systems often need:
 
-1. **スタックトレースの重複排除**: `pkg/errors` とは異なり、xerrors はエラーの最深部でのみスタックトレースをキャプチャします。エラーを複数回ラップしても、重複したトレースは発生せず、元の障害発生地点のみが記録されます。
+| Feature | Standard `errors` | xerrors |
+|---------|------------------|---------|
+| `errors.Is/As/Unwrap` compatibility | ✅ | ✅ |
+| Stack traces | ❌ | ✅ (with deduplication) |
+| Structured error codes | ❌ | ✅ (HTTP/gRPC mappable) |
+| Contextual metadata | ❌ | ✅ (`WithValue`) |
+| User vs developer messages | ❌ | ✅ (separate concerns) |
+| `slog` integration | ❌ | ✅ (native support) |
+| Zero reflection in hot paths | N/A | ✅ |
 
-2. **コードファーストな設計**: エラーコードは後付けではなく、第一級市民として扱われます。すべてのエラーには HTTP ステータスコードや gRPC コードに簡単にマッピングできる `Code` があります。
+### Key Design Decisions
 
-3. **関心の分離**: 開発者向けメッセージ（`Error()`）には技術的な詳細を含めることができ、ユーザー向けメッセージ（`UserMessage()`）は UI に安全に表示できます。
+1. **Stack Trace Deduplication**: Unlike `pkg/errors`, xerrors only captures the stack trace at the deepest error origin. When you wrap an error multiple times, you won't get duplicate traces—just the original point of failure.
 
-4. **パフォーマンス**: ホットパスでリフレクションを使用しません。スタックトレースは遅延評価されます。メタデータは map ではなく slice で保存されます。
+2. **Code-First Design**: Error codes are first-class citizens, not an afterthought. Every error has a `Code` that maps cleanly to HTTP status codes and gRPC codes.
 
-## インストール
+3. **Separation of Concerns**: Developer messages (`Error()`) can contain technical details, while user messages (`UserMessage()`) are safe to display in UIs.
+
+4. **Performance**: No reflection in hot paths. Stack traces are lazily computed. Metadata is stored in slices, not maps.
+
+## Installation
 
 ```bash
 go get github.com/taro33333/xerrors
 ```
 
-## クイックスタート
+## Quick Start
 
 ```go
 package main
@@ -45,48 +49,48 @@ import (
 )
 
 func main() {
-    // 新しいエラーを作成
+    // Create a new error
     err := xerrors.New("database connection failed",
         xerrors.WithCode(xerrors.CodeUnavailable),
-        xerrors.WithUserMessage("サービスが一時的に利用できません"),
+        xerrors.WithUserMessage("Service temporarily unavailable"),
         xerrors.WithValue("host", "db.example.com"),
         xerrors.WithValue("port", 5432),
     )
 
-    // slog でログ出力（自動的に構造化出力）
+    // Log with slog (automatic structured output)
     logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
     logger.Error("operation failed", xerrors.Attr(err))
 }
 ```
 
-## 基本コンセプト
+## Core Concepts
 
-### エラーの作成
+### Creating Errors
 
 ```go
-// シンプルなエラー
+// Simple error
 err := xerrors.New("something went wrong")
 
-// オプション付き
+// With options
 err := xerrors.New("user not found",
     xerrors.WithCode(xerrors.CodeNotFound),
-    xerrors.WithUserMessage("リクエストされたユーザーは存在しません"),
+    xerrors.WithUserMessage("The requested user does not exist"),
     xerrors.WithValue("user_id", 123),
 )
 
-// フォーマット付きエラー
+// Formatted error
 err := xerrors.Errorf("failed to process item %d", itemID)
 ```
 
-### エラーのラップ
+### Wrapping Errors
 
 ```go
-// 基本的なラップ
+// Basic wrap
 if err != nil {
     return xerrors.Wrap(err, "failed to fetch user")
 }
 
-// オプション付きラップ
+// Wrap with options
 if err != nil {
     return xerrors.Wrap(err, "database query failed",
         xerrors.WithCode(xerrors.CodeInternal),
@@ -94,37 +98,37 @@ if err != nil {
     )
 }
 
-// フォーマット付きラップ
+// Formatted wrap
 if err != nil {
     return xerrors.Wrapf(err, "failed to process request %s", requestID)
 }
 ```
 
-### エラーコード
+### Error Codes
 
-xerrors は gRPC ステータスコードに準拠した標準的なエラーコードを提供します：
+xerrors provides canonical error codes aligned with gRPC status codes:
 
 ```go
-xerrors.CodeOK                 // 成功
-xerrors.CodeCanceled           // 操作がキャンセルされた
-xerrors.CodeUnknown            // 不明なエラー
-xerrors.CodeInvalidArgument    // 無効な引数
-xerrors.CodeDeadlineExceeded   // デッドライン超過
-xerrors.CodeNotFound           // リソースが見つからない
-xerrors.CodeAlreadyExists      // リソースが既に存在する
-xerrors.CodePermissionDenied   // 権限がない
-xerrors.CodeResourceExhausted  // レート制限/クォータ超過
-xerrors.CodeFailedPrecondition // 前提条件の失敗
-xerrors.CodeAborted            // 操作が中断された
-xerrors.CodeOutOfRange         // 範囲外
-xerrors.CodeUnimplemented      // 未実装
-xerrors.CodeInternal           // 内部エラー
-xerrors.CodeUnavailable        // サービス利用不可
-xerrors.CodeDataLoss           // データ損失
-xerrors.CodeUnauthenticated    // 未認証
+xerrors.CodeOK                 // Success
+xerrors.CodeCanceled           // Operation canceled
+xerrors.CodeUnknown            // Unknown error
+xerrors.CodeInvalidArgument    // Invalid argument
+xerrors.CodeDeadlineExceeded   // Deadline exceeded
+xerrors.CodeNotFound           // Resource not found
+xerrors.CodeAlreadyExists      // Resource already exists
+xerrors.CodePermissionDenied   // Permission denied
+xerrors.CodeResourceExhausted  // Rate limited / quota exceeded
+xerrors.CodeFailedPrecondition // Precondition failed
+xerrors.CodeAborted            // Operation aborted
+xerrors.CodeOutOfRange         // Out of range
+xerrors.CodeUnimplemented      // Not implemented
+xerrors.CodeInternal           // Internal error
+xerrors.CodeUnavailable        // Service unavailable
+xerrors.CodeDataLoss           // Data loss
+xerrors.CodeUnauthenticated    // Unauthenticated
 ```
 
-各コードにはプロトコル変換用のメソッドがあります：
+Each code has methods for protocol conversion:
 
 ```go
 code := xerrors.CodeNotFound
@@ -134,51 +138,51 @@ code.String()      // "NotFound"
 code.IsRetryable() // false
 ```
 
-### 標準ライブラリとの互換性
+### Standard Library Compatibility
 
-xerrors は標準の `errors` パッケージと完全に互換性があります：
+xerrors is fully compatible with the standard `errors` package:
 
 ```go
-// errors.Is が動作
+// errors.Is works
 var ErrNotFound = xerrors.Sentinel("not found", xerrors.CodeNotFound)
 
 err := xerrors.Wrap(ErrNotFound, "user lookup failed")
 if xerrors.Is(err, ErrNotFound) {
-    // not found を処理
+    // handle not found
 }
 
-// errors.As が動作
+// errors.As works
 xerr, ok := xerrors.As[*xerrors.Error](err)
 if ok {
     fmt.Println(xerr.Code())
 }
 
-// errors.Unwrap が動作
+// errors.Unwrap works
 cause := xerrors.Unwrap(err)
 ```
 
-### 情報の抽出
+### Extracting Information
 
 ```go
-// エラーコードを取得
+// Get error code
 code := xerrors.GetCode(err)
 
-// ユーザー向けメッセージを取得
+// Get user-safe message
 userMsg := xerrors.GetUserMessage(err)
 
-// スタックトレースを取得
+// Get stack trace
 frames := xerrors.GetStackTrace(err)
 
-// すべてのメタデータを取得
+// Get all metadata
 metadata := xerrors.GetMetadata(err)
 
-// HTTP レスポンス用
+// For HTTP responses
 status, userMsg, code := xerrors.ToHTTPError(err)
 ```
 
-## slog 連携
+## slog Integration
 
-xerrors は Go の構造化ロギングとのファーストクラス連携を提供します：
+xerrors provides first-class integration with Go's structured logging:
 
 ```go
 import (
@@ -189,16 +193,16 @@ import (
 func handler(w http.ResponseWriter, r *http.Request) {
     err := doSomething()
     if err != nil {
-        // 方法1: Attr() ヘルパーを使用
+        // Option 1: Use Attr() helper
         slog.Error("request failed", xerrors.Attr(err))
 
-        // 方法2: xerrors.Error を直接ログ出力（slog.LogValuer を実装）
+        // Option 2: Log xerrors.Error directly (implements slog.LogValuer)
         slog.Error("request failed", "error", err)
     }
 }
 ```
 
-出力例：
+Output:
 
 ```json
 {
@@ -208,7 +212,7 @@ func handler(w http.ResponseWriter, r *http.Request) {
     "message": "failed to fetch user: database connection refused",
     "code": "Unavailable",
     "http_status": 503,
-    "user_message": "サービスが一時的に利用できません",
+    "user_message": "Service temporarily unavailable",
     "metadata": {
       "user_id": 123,
       "host": "db.example.com"
@@ -218,44 +222,44 @@ func handler(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-## スタックトレースの重複排除
+## Stack Trace Deduplication
 
-重要な設計目標は、スタックトレースをエラー作成の最深部で一度だけキャプチャすることです：
+A key design goal is to capture stack traces only once—at the deepest point of error creation:
 
 ```go
 func repository() error {
-    // ここでスタックトレースがキャプチャされる（最深部）
+    // Stack trace captured here (deepest point)
     return xerrors.New("database error", xerrors.WithCode(xerrors.CodeInternal))
 }
 
 func service() error {
     err := repository()
-    // 新しいスタックトレースはキャプチャされない - 元のものが保持される
+    // No new stack trace captured - preserves the original
     return xerrors.Wrap(err, "failed to fetch data")
 }
 
 func handler() error {
     err := service()
-    // まだ新しいスタックトレースはキャプチャされない
+    // Still no new stack trace
     return xerrors.Wrap(err, "request failed")
 }
 
 func main() {
     err := handler()
-    // GetStackTrace は重複ではなく、repository() からのスタックを返す
+    // GetStackTrace returns the stack from repository(), not duplicates
     frames := xerrors.GetStackTrace(err)
 }
 ```
 
-この設計により：
+This design:
 
-- メモリ使用量の削減
-- より明確なデバッグ（実際のエラー発生源を表示）
-- 繰り返しトレースによるノイズの多いログの回避
+- Reduces memory usage
+- Provides clearer debugging (shows actual error origin)
+- Avoids noisy logs with repetitive traces
 
-## センチネルエラーの定義
+## Defining Sentinel Errors
 
-`errors.Is` で比較されるべきエラーの場合：
+For errors that should be compared with `errors.Is`:
 
 ```go
 package mypackage
@@ -282,16 +286,16 @@ func GetUser(id string) (*User, error) {
 }
 ```
 
-## HTTP ハンドラーの例
+## HTTP Handler Example
 
 ```go
 func userHandler(w http.ResponseWriter, r *http.Request) {
     user, err := userService.GetUser(r.Context(), userID)
     if err != nil {
-        // 開発者向けに完全なエラー詳細をログ出力
+        // Log full error details for developers
         slog.Error("failed to get user", xerrors.Attr(err))
 
-        // クライアントには安全なレスポンスを返す
+        // Return safe response to client
         status, userMsg, _ := xerrors.ToHTTPError(err)
         http.Error(w, userMsg, status)
         return
@@ -301,24 +305,24 @@ func userHandler(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-## パフォーマンスに関する考慮事項
+## Performance Considerations
 
-xerrors は本番環境での使用を想定して設計されています：
+xerrors is designed for production use:
 
-- **ホットパスでリフレクションなし**: 型アサーションは `reflect` ではなく具象型を使用
-- **遅延スタックフレーム解決**: `runtime.CallersFrames` はフレームがアクセスされたときのみ呼び出される
-- **最小限のアロケーション**: メタデータは map ではなく slice を使用
-- **スタックの重複排除**: エラーチェーンごとにスタックトレースは1つのみ
+- **Zero reflection in hot paths**: Type assertions use concrete types, not `reflect`
+- **Lazy stack frame resolution**: `runtime.CallersFrames` is only called when frames are accessed
+- **Minimal allocations**: Metadata uses slices instead of maps
+- **Stack deduplication**: Only one stack trace per error chain
 
-## 他パッケージとの比較
+## Comparison with Other Packages
 
-| パッケージ | スタックトレース | エラーコード | slog 連携 | 標準互換 |
-|-----------|----------------|-------------|----------|---------|
-| `errors` (標準) | ❌ | ❌ | ❌ | ✅ |
+| Package | Stack Traces | Error Codes | slog Integration | Std Compat |
+|---------|-------------|-------------|-----------------|------------|
+| `errors` (std) | ❌ | ❌ | ❌ | ✅ |
 | `pkg/errors` | ✅ | ❌ | ❌ | ✅ |
 | `cockroachdb/errors` | ✅ | ❌ | ❌ | ✅ |
 | `xerrors` | ✅ | ✅ | ✅ | ✅ |
 
-## ライセンス
+## License
 
 MIT License
